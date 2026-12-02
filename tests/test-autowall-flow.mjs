@@ -483,6 +483,21 @@ console.log('\ndrawing walls by hand, with points');
     check('with joining off, it is where it was clicked', JSON.stringify(session.draw.last) === '[410,296]');
 }
 {
+    // Foundry shows walls only on its Walls controls: starting to draw opens them, so what is drawn is seen.
+    canvas = makeCanvas(makeScene());
+    const opened = [];
+    canvas.walls = { active: false };
+    ui.controls = { activate: options => { opened.push(options); canvas.walls.active = true; } };
+    const manager = build();
+    startSession(manager, { tab: 'draw' });
+    manager.toggleDraw();
+    check('starting to draw opens Foundry’s Walls controls', JSON.stringify(opened) === JSON.stringify([{ control: 'walls' }]), JSON.stringify(opened));
+    manager.toggleDraw();
+    manager.toggleDraw();
+    check('and leaves them be when they are already open', opened.length === 1);
+    delete ui.controls;
+}
+{
     // What is drawn is a door, or a window, as it is chosen.
     canvas = makeCanvas(makeScene());
     const manager = build();
@@ -498,6 +513,18 @@ console.log('\ndrawing walls by hand, with points');
     for (const [x, y] of [[300, 100], [400, 100]]) { manager._onPointerDown(event(x, y)); manager._onPointerUp(event(x, y)); }
     await session.draw.queue;
     check('a window as a window', canvas.scene.calls.at(-1)[1][0].light === 30 && canvas.scene.calls.at(-1)[1][0].threshold.light === 10);
+    manager.setDrawKind('terrain');
+    check('terrain can be chosen to draw', session.options.drawKind === 'terrain');
+    manager._drawEndChain();
+    for (const [x, y] of [[100, 300], [200, 300]]) { manager._onPointerDown(event(x, y)); manager._onPointerUp(event(x, y)); }
+    await session.draw.queue;
+    const terrain = canvas.scene.calls.at(-1)[1][0];
+    check('a terrain wall as Foundry draws a terrain wall: movement stopped, senses limited', terrain.move === 20 && terrain.light === 10 && terrain.sight === 10 && terrain.sound === 10 && !terrain.door, JSON.stringify(terrain));
+    check('and tagged as terrain from a run', terrain.flags[MODULE.ID].autoWall.kind === 'terrain');
+    manager.setDrawKind('nonsense');
+    check('a kind that is not one is refused', session.options.drawKind === 'terrain');
+    const changes = manager._openingChanges('terrain');
+    check('a wall made terrain by Select is no door and has no threshold', changes.light === 10 && changes.door === 0 && changes.threshold.light === null && !('c' in changes), JSON.stringify(changes));
 }
 
 console.log('\nsketching a wall freehand');

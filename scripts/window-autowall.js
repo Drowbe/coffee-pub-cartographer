@@ -26,6 +26,8 @@ const MODES = [
     { id: 'door', icon: 'fa-solid fa-door-closed', labelKey: 'modeDoor' },
     { id: 'window', icon: 'fa-solid fa-window-maximize', labelKey: 'modeWindow' }
 ];
+/** What the Draw tab draws: the modes, with a terrain wall after the plain one. */
+const DRAW_KINDS = [MODES[0], { id: 'terrain', icon: 'fa-solid fa-mountain', labelKey: 'modeTerrain' }, ...MODES.slice(1)];
 const TABS = [
     { id: 'map', icon: 'fa-solid fa-map', labelKey: 'tabMap' },
     { id: 'draw', icon: 'fa-solid fa-pen-ruler', labelKey: 'tabDraw' },
@@ -241,13 +243,14 @@ export class AutoWallWindow extends BlacksmithToolWindowBaseV2 {
         ], options.drawTool, 'tool') + (options.drawTool === 'sketch' ? this._slider('smoothing', localize('smoothing'), localize('smoothingHint')) : '');
         const kindSettings = {
             wall: () => '',
+            terrain: () => `<div class="blacksmith-tool-hint">${this._escape(localize('terrainHint'))}</div>`,
             door: () => this._select('doorState', localize('doorState'), [['closed', localize('stateClosed')], ['open', localize('stateOpen')], ['locked', localize('stateLocked')]])
                 + this._select('doorSound', localize('doorSound'), this.manager.doorSoundChoices())
                 + this._select('doorAnimation', localize('doorAnimation'), this.manager.doorAnimationChoices()),
             window: () => this._slider('windowDistance', localize('windowDistance'), localize('windowDistanceHint'))
                 + this._toggle('windowAttenuation', localize('windowAttenuation'))
         }[options.drawKind ?? 'wall']();
-        const what = this._segmented('autowall-draw-kind', localize('drawWhat'), MODES, options.drawKind, 'kind') + kindSettings;
+        const what = this._segmented('autowall-draw-kind', localize('drawWhat'), DRAW_KINDS, options.drawKind, 'kind') + kindSettings;
         const buttons = `<div class="cartographer-autowall-buttons">
                 <button type="button" class="blacksmith-tool-btn${draw.active ? ' is-active' : ''}" data-action="autowall-draw-toggle"><i class="${draw.active ? 'fa-solid fa-stop' : 'fa-solid fa-play'}"></i><span>${this._escape(localize(draw.active ? 'drawStop' : 'drawStart'))}</span></button>
                 ${this._button({ action: 'autowall-draw-undo', icon: 'fa-solid fa-rotate-left', label: localize('drawUndoHint'), text: localize('drawUndo') })}

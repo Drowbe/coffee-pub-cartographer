@@ -40,6 +40,11 @@ const ATTACH_SQUARES = 1.25;
 const MAX_OPENING_SQUARES = 4;
 /** The modes, in the order the walls should be done in. */
 const MODES = ['wall', 'door', 'window'];
+/** What the Draw tab draws: the modes, and a terrain wall, which is only ever drawn by hand. */
+const DRAW_KINDS = ['wall', 'terrain', 'door', 'window'];
+/** What each kind is called in the status line, and the colour of its line while it is drawn. */
+const KIND_NAMES = { terrain: 'kindTerrain', door: 'kindDoor', window: 'kindWindow' };
+const KIND_COLORS = { wall: 0xe03a2e, terrain: 0xe0a64a, door: 0x5b7bff, window: 0x6fd0ff };
 const HINTS = { wall: 'hint', door: 'hintDoor', window: 'hintWindow' };
 /** How long, in ms, the controls settle before the walls are worked out again. */
 const SETTLE_MS = 160;
@@ -1272,7 +1277,7 @@ class AutoWallManager {
 
     setDrawKind(kind) {
         const session = this.session;
-        if (!session || !MODES.includes(kind) || session.options.drawKind === kind) return;
+        if (!session || !DRAW_KINDS.includes(kind) || session.options.drawKind === kind) return;
         session.options.drawKind = kind;
         writeOptions(session.options);
         void this.window?.render();
@@ -1284,9 +1289,20 @@ class AutoWallManager {
         if (!session) return;
         session.draw.active = !session.draw.active;
         if (!session.draw.active) this._drawEndChain({ quiet: true });
+        else this._showWalls();
         this._syncCursor();
         this._setDrawStatus(this._drawStatusText());
         void this.window?.render();
+    }
+
+    /**
+     * Foundry shows walls only while its Walls controls are open, so drawing on any other layer
+     * made walls that could not be seen. Open them, toolbar and all, as drawing starts.
+     */
+    _showWalls() {
+        if (!canvas.walls || canvas.walls.active) return;
+        if (typeof ui.controls?.activate === 'function') void ui.controls.activate({ control: 'walls' });
+        else canvas.walls.activate?.();
     }
 
     /** Where a point lands: on the end of a wall near it, if joining is on, else on the grid if asked, else as it is. */
@@ -1309,11 +1325,16 @@ class AutoWallManager {
         if (!draw.active) return this._localize('drawOff');
         if (session.options.drawTool === 'select') {
             const kind = session.options.drawKind;
-            return kind === 'wall' ? this._localize('drawSelectWall') : this._localize('drawSelectHint', { kind: this._localize(kind === 'door' ? 'kindDoor' : 'kindWindow').toLowerCase() });
+            return kind === 'wall' ? this._localize('drawSelectWall') : this._localize('drawSelectHint', { kind: this._kindName(kind) });
         }
         if (session.options.drawTool === 'sketch') return this._localize('drawSketching');
         if (!draw.last) return this._localize('drawFirst');
         return this._localize('drawNext', { x: draw.last[0], y: draw.last[1] });
+    }
+
+    /** A kind of wall as the status line names it, in lower case: "terrain wall", "door", "window". */
+    _kindName(kind) {
+        return this._localize(KIND_NAMES[kind] ?? 'kindWindow').toLowerCase();
     }
 
     _setDrawStatus(text) {
@@ -1379,19 +1400,19 @@ class AutoWallManager {
         return best?.wall ?? null;
     }
 
-    /** What a wall is set to when it is made a door or a window, from the settings on the Draw tab. */
+    /** What a wall is set to when it is made a terrain wall, a door or a window, from the settings on the Draw tab. */
     _openingChanges(kind) {
         const data = this._wallData(this.session, [], 0, kind);
         delete data.c;
         delete data.flags;
         delete data.levels;
-        // A door that becomes a window stops being a door, and the other way round it loses its threshold.
-        if (kind === 'window') Object.assign(data, { door: CONST.WALL_DOOR_TYPES.NONE, ds: CONST.WALL_DOOR_STATES.CLOSED });
-        else Object.assign(data, { threshold: { light: null, sight: null, sound: null, attenuation: false } });
+        // A door that becomes a window or a terrain wall stops being a door, and anything but a window loses its threshold.
+        if (kind !== 'door') Object.assign(data, { door: CONST.WALL_DOOR_TYPES.NONE, ds: CONST.WALL_DOOR_STATES.CLOSED });
+        if (kind !== 'window') Object.assign(data, { threshold: { light: null, sight: null, sound: null, attenuation: false } });
         return data;
     }
 
-    /** A click on a wall: it becomes a door or a window, as the Draw tab's settings say. One undo takes it back. */
+    /** A click on a wall: it becomes a terrain wall, a door or a window, as the Draw tab's settings say. One undo takes it back. */
     async _selectWall(point) {
         const session = this.session;
         const kind = session.options.drawKind;
@@ -1408,7 +1429,7 @@ class AutoWallManager {
                 await canvas.scene.updateEmbeddedDocuments('Wall', [{ _id: wall.id, ...changes }], { [SKIP_JOIN]: true });
                 draw.history.push({ ids: [], restore: [restore] });
                 this._endsCache = null;
-                this._setDrawStatus(this._localize('drawConverted', { kind: this._localize(kind === 'door' ? 'kindDoor' : 'kindWindow').toLowerCase() }));
+                this._setDrawStatus(this._localize('drawConverted', { kind: this._kindName(kind) }));
             } catch (error) {
                 console.error(`${MODULE.NAME}: could not change the wall`, error);
                 ui.notifications.error(this._localize('failed'));
@@ -1424,7 +1445,7 @@ class AutoWallManager {
         const wall = point && this.session.options.drawKind !== 'wall' ? this._wallAt(point) : null;
         if (!wall) return;
         const line = Math.max(3, (Number(canvas.scene.grid.size) || 100) * 0.06);
-        const color = { door: 0x5b7bff, window: 0x6fd0ff }[this.session.options.drawKind] ?? 0xffd23f;
+        const color = KIND_COLORS[this.session.options.drawKind] ?? 0xffd23f;
         const graphics = new PIXI.Graphics();
         graphics.lineStyle({ width: line * 1.6, color, alpha: 0.7, cap: 'round' });
         graphics.moveTo(wall.c[0], wall.c[1]).lineTo(wall.c[2], wall.c[3]);
@@ -1629,7 +1650,7 @@ class AutoWallManager {
         const draw = this.session.draw;
         const line = Math.max(3, (Number(canvas.scene.grid.size) || 100) * 0.06);
         const graphics = new PIXI.Graphics();
-        const color = { wall: 0xe03a2e, door: 0x5b7bff, window: 0x6fd0ff }[this.session.options.drawKind] ?? 0xe03a2e;
+        const color = KIND_COLORS[this.session.options.drawKind] ?? KIND_COLORS.wall;
         if (draw.points?.length > 1) {
             graphics.lineStyle({ width: line * 0.7, color: 0xffd23f, alpha: 0.9, cap: 'round', join: 'round' });
             graphics.moveTo(draw.points[0][0], draw.points[0][1]);
@@ -1678,6 +1699,9 @@ class AutoWallManager {
             });
             if (options.doorSound) data.doorSound = options.doorSound;
             if (options.doorAnimation) data.animation = { type: options.doorAnimation };
+        } else if (mode === 'terrain') {
+            // As Foundry's terrain wall: it stops movement, and sight, light and sound pass one but not two.
+            Object.assign(data, { light: sense.LIMITED, sight: sense.LIMITED, sound: sense.LIMITED, move: sense.NORMAL });
         } else if (mode === 'window') {
             // As the window tool does: light and sight pass at close range, fading with distance.
             const distance = options.windowDistance * canvas.dimensions.distance;

@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [Unreleased]
+
+### ADDED
+
+- **Terrain walls on the walls tool's Draw tab** (`scripts/manager-autowall.js`, `scripts/window-autowall.js`, `lang/en.json`). **What you draw** has a fourth choice, **Terrain**, between Wall and Door. Points and Sketch draw it as Foundry's own terrain wall tool does: movement stopped, and light, sight and sound limited, so they pass one terrain wall but not two. The line while drawing is amber, the colour the sketching tool's terrain wall uses. **Select** with Terrain chosen turns a wall, door or window into a terrain wall, dropping any door and threshold; Undo last puts it back. The Map tab is unchanged: a terrain wall is not something it finds in the picture. **Verified** by `tests/test-autowall-flow.mjs` and `tests/test-autowall-window.mjs`. **Walked in a running world**: Points drew walls and terrain walls, and every wall was kept.
+
+### FIXED
+
+- **Walls drawn on the Draw tab can be seen as they are drawn** (`scripts/manager-autowall.js`). Foundry shows walls only while its Walls controls are open, so drawing from any other layer made walls nobody could see: only the point marker moved, and it looked as if each wall replaced the last. **Start drawing** now opens Foundry's Walls controls, toolbar and all, unless they are open already. **Verified** by `tests/test-autowall-flow.mjs` and in a running world, from the Tokens layer.
+
 ## [14.3.0]
 
 ### ADDED

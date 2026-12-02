@@ -127,8 +127,11 @@ The **Draw** tab is for when you would rather place the walls than have them fou
 from the picture. Walls are made as you draw them, and a chain or a stroke is one thing for **Undo**
 (in the sub-menubar) to take back.
 
-**How you draw** is **Points** or **Sketch**, and **What you draw** is a **Wall**, a **Door** or a
-**Window**; a door or window is drawn with the settings shown, as on the Map tab. Press **Start
+**How you draw** is **Points** or **Sketch**, and **What you draw** is a **Wall**, a **Terrain** wall,
+a **Door** or a **Window**; a door or window is drawn with the settings shown, as on the Map tab. A
+terrain wall is written the way Foundry's terrain wall tool writes one: it stops movement, and sight,
+light and sound pass through one terrain wall but not two. It is drawn in amber while you draw it.
+**Select** turns a wall that is already there into a terrain wall, a door or a window, as chosen. Press **Start
 drawing**: while it is on, the map is for drawing, and **Stop drawing** gives it back to Foundry.
 
 **Points.** Click to place a point. Each click after it makes a wall from the last point to the new one,
