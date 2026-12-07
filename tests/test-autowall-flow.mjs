@@ -84,8 +84,10 @@ function makeCanvas(scene, tiles = []) {
 }
 
 let canvas;
+// What Ctrl-click on a wall reaches; the cutting itself is tested with the wall joining.
+let splitter = async () => false;
 const injected = { MODULE, CONST, game, ui, foundry, CONFIG, PIXI, performance, Hooks: { on: () => 1 }, document: documentStand,
-    cartographerToolbar: { registerTool() {} }, wallJoinManager: { suspended: false },
+    cartographerToolbar: { registerTool() {} }, wallJoinManager: { splitWallAt: point => splitter(point) },
     window: { addEventListener() {}, removeEventListener() {}, innerWidth: 1600 }, AutoWallWindow: { open: async () => ({ element: null, render: async () => {}, close: async () => {} }) },
     ...utils };
 const names = Object.keys(injected);
@@ -526,6 +528,29 @@ console.log('\ndrawing walls by hand, with points');
     const changes = manager._openingChanges('terrain');
     check('a wall made terrain by Select is no door and has no threshold', changes.light === 10 && changes.door === 0 && changes.threshold.light === null && !('c' in changes), JSON.stringify(changes));
 }
+
+console.log('\nCtrl-click while drawing');
+for (const drawTool of ['point', 'sketch', 'select']) {
+    canvas = makeCanvas(makeScene([{ c: [0, 100, 400, 100] }]));
+    const manager = build();
+    const session = startSession(manager, { tab: 'draw', drawTool });
+    const original = canvas.scene.list[0];
+    const cuts = [];
+    splitter = async point => {
+        cuts.push(point);
+        const [tail] = await canvas.scene.createEmbeddedDocuments('Wall', [{ c: [200, 100, 400, 100] }]);
+        await canvas.scene.updateEmbeddedDocuments('Wall', [{ _id: original.id, c: [0, 100, 200, 100] }]);
+        return { id: original.id, c: [0, 100, 400, 100], tail: tail?.id ?? canvas.scene.list.at(-1).id };
+    };
+    manager.toggleDraw();
+    manager._onPointerDown(event(200, 100, { ctrlKey: true }));
+    manager._onPointerUp(event(200, 100, { ctrlKey: true }));
+    await session.draw.queue;
+    check(`${drawTool}: it cuts the wall there, and draws nothing`, JSON.stringify(cuts) === '[[200,100]]' && canvas.scene.list.length === 2 && !session.draw.last && !session.draw.points, JSON.stringify(cuts));
+    await manager.drawBack();
+    check(`${drawTool}: Undo last makes the wall whole again`, canvas.scene.list.length === 1 && JSON.stringify(canvas.scene.list[0].c) === '[0,100,400,100]', JSON.stringify(canvas.scene.list.map(w => w.c)));
+}
+splitter = async () => false;
 
 console.log('\nsketching a wall freehand');
 {

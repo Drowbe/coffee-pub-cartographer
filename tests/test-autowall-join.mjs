@@ -49,7 +49,7 @@ function world({ joinEnds = true, joinDistance = 0.3, isGM = true, shift = false
     };
     scene.createEmbeddedDocuments = async (_type, data, options = {}) => {
         log.push(['create', data.map(d => d.c.join(',')), options[SKIP_JOIN] ? 'skip' : 'plain']);
-        for (const item of data) { const doc = make(`n${++created}`, item.c); doc.door = item.door ?? 0; scene.list.push(doc); }
+        return data.map(item => { const doc = make(`n${++created}`, item.c); doc.door = item.door ?? 0; scene.list.push(doc); return doc; });
     };
     scene.deleteEmbeddedDocuments = async (_type, ids) => { log.push(['delete', ids]); scene.list = scene.list.filter(w => !ids.includes(w.id)); };
     const Hooks = { on: (name, fn) => { hooks[name] = fn; } };
@@ -125,7 +125,7 @@ console.log('\nCtrl-click cuts a wall in two');
     };
     const w = world();
     w.scene.list.push(w.make('a', [0, 0, 1000, 0]));
-    check('a Ctrl-click on a wall cuts it where it was clicked', await ctrlClick(w, 400, 4) === true && w.coords().a === '0,0,400,0', JSON.stringify(w.coords()));
+    check('a Ctrl-click on a wall cuts it where it was clicked', JSON.stringify(await ctrlClick(w, 400, 4)) === JSON.stringify({ id: 'a', c: [0, 0, 1000, 0], tail: 'n1' }) && w.coords().a === '0,0,400,0', JSON.stringify(w.coords()));
     check('what is after the cut is a wall of its own', Object.values(w.coords()).includes('400,0,1000,0'), JSON.stringify(w.coords()));
     check('and neither is followed as a joint', w.log.every(l => l[2] === 'skip'), JSON.stringify(w.log));
 
@@ -152,11 +152,6 @@ console.log('\nCtrl-click cuts a wall in two');
     const elsewhere = world({ wallsLayer: false });
     elsewhere.scene.list.push(elsewhere.make('a', [0, 0, 1000, 0]));
     check('off the Walls layer, Ctrl-click is Foundry\'s own', await ctrlClick(elsewhere, 400, 0) === null && elsewhere.scene.list.length === 1);
-
-    const busy = world();
-    busy.scene.list.push(busy.make('a', [0, 0, 1000, 0]));
-    busy.manager.suspended = true;
-    check('while the walls tool has a run, it cuts its own walls and this stands aside', await ctrlClick(busy, 400, 0) === null && busy.scene.list.length === 1);
 
     const player = world({ isGM: false });
     player.scene.list.push(player.make('a', [0, 0, 1000, 0]));

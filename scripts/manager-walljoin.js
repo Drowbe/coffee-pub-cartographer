@@ -25,8 +25,6 @@ class WallJoinManager {
     constructor() {
         /** What follows each wall being moved, by its id, between the two hooks. Kept here, not in the options, so nothing depends on Foundry handing them back. */
         this._pending = new Map();
-        /** Set while the walls tool has its own run going, which cuts the walls it has found itself. */
-        this.suspended = false;
         this._press = null;
         this._onDown = this._onDown.bind(this);
         this._onUp = this._onUp.bind(this);
@@ -68,7 +66,7 @@ class WallJoinManager {
     _onUp(event) {
         const press = this._press;
         this._press = null;
-        if (!press || event.button !== 0 || this.suspended || !canvas.walls?.active) return null;
+        if (!press || event.button !== 0 || !canvas.walls?.active) return null;
         if (Math.hypot(event.clientX - press.x, event.clientY - press.y) > CLICK_PIXELS) return null;
         const rect = canvas.app.view.getBoundingClientRect();
         const point = canvas.app.stage.toLocal(new PIXI.Point(event.clientX - rect.left, event.clientY - rect.top));
@@ -80,6 +78,8 @@ class WallJoinManager {
      * Cut the wall nearest a point in two, there. The new wall is a copy of the old, so it is the
      * same kind of wall; nothing is done near an end, where there is already a point. The two are a
      * joint afterwards, and Clean up walls will make them one again if they run straight on.
+     * Gives back what was done -- the wall cut, where it ran before, and the new wall -- so it can
+     * be taken back, or false when nothing was cut.
      */
     async splitWallAt(point) {
         const scene = canvas.scene;
@@ -103,16 +103,17 @@ class WallJoinManager {
         const tail = best.wall.toObject();
         delete tail._id;
         tail.c = [at[0], at[1], x2, y2];
+        let made;
         try {
             // The new wall first, so if the second step fails there is an overlap and not a gap.
-            await scene.createEmbeddedDocuments('Wall', [tail], { [SKIP_JOIN]: true });
+            made = await scene.createEmbeddedDocuments('Wall', [tail], { [SKIP_JOIN]: true });
             await scene.updateEmbeddedDocuments('Wall', [{ _id: best.wall.id, c: [x1, y1, at[0], at[1]] }], { [SKIP_JOIN]: true });
         } catch (error) {
             console.error(`${MODULE.NAME}: could not cut the wall`, error);
             return false;
         }
         ui.notifications.info(game.i18n.localize(`${MODULE.ID}.walls.splitDone`));
-        return true;
+        return { id: best.wall.id, c: [x1, y1, x2, y2], tail: made?.[0]?.id ?? null };
     }
 
     /** Whether it is on, and how near another end an end must be let go to join it, in grid squares. */

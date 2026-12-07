@@ -181,8 +181,6 @@ class AutoWallManager {
         this._status = null;
         this._refreshButtons();
         this._cleanupStatus = null;
-        // This tool cuts the walls it has found itself; the module's Ctrl-click on scene walls stands aside.
-        wallJoinManager.suspended = true;
         await this._openWindow();
         if (this.session !== session) return;
         this._setStatus(this._localize('loading'));
@@ -226,7 +224,6 @@ class AutoWallManager {
         this._timer = null;
         this._unlisten();
         this._clearPreview();
-        wallJoinManager.suspended = false;
         // Closing the window reaches onWindowClosed, which finds it already let go.
         const window = this.window;
         this.window = null;
@@ -1351,6 +1348,11 @@ class AutoWallManager {
         this._swallow(event);
         const point = this._scenePoint(event);
         if (!point) return;
+        // With Ctrl (Command on a Mac) a click cuts a wall, whichever tool is chosen.
+        if (event.ctrlKey || event.metaKey) {
+            this._press = { x: event.clientX, y: event.clientY, cut: true };
+            return;
+        }
         if (this.session.options.drawTool === 'sketch') {
             this._sketchStart(point);
             return;
@@ -1372,14 +1374,30 @@ class AutoWallManager {
         }
         if (event.button !== 0) return;
         this._swallow(event);
-        if (this.session.options.drawTool === 'sketch') return;
         const press = this._press;
         this._press = null;
+        if (this.session.options.drawTool === 'sketch' && !press?.cut) return;
         if (!press || Math.hypot(event.clientX - press.x, event.clientY - press.y) > CLICK_PIXELS) return;
         const point = this._scenePoint(event);
         if (!point) return;
-        if (this.session.options.drawTool === 'select') void this._selectWall(point);
+        if (press.cut) void this._cutWall(point);
+        else if (this.session.options.drawTool === 'select') void this._selectWall(point);
         else this._drawPoint(point, event.shiftKey);
+    }
+
+    // ---- cutting a wall in two
+
+    /** Ctrl-click while drawing: the wall under it is cut there, as on the Walls layer. One undo takes it back. */
+    async _cutWall(point) {
+        const draw = this.session.draw;
+        // Behind anything still being written, so a wall just drawn can be cut.
+        draw.queue = draw.queue.then(async () => {
+            const cut = await wallJoinManager.splitWallAt(point);
+            if (!cut) return;
+            draw.history.push({ ids: cut.tail ? [cut.tail] : [], restore: [{ _id: cut.id, c: cut.c }] });
+            this._endsCache = null;
+        });
+        await draw.queue;
     }
 
     // ---- selecting a wall to make a door or a window of
@@ -1523,11 +1541,13 @@ class AutoWallManager {
             this._drawEndChain();
             return;
         }
-        // A wall made a door or a window goes back to what it was; no chain is stood on.
+        // A wall changed or cut goes back to what it was, and what a cut added goes; no chain is stood on.
         if (entry.restore) {
             try {
                 const present = entry.restore.filter(wall => canvas.scene.walls.has(wall._id));
                 if (present.length) await canvas.scene.updateEmbeddedDocuments('Wall', present, { [SKIP_JOIN]: true });
+                const added = entry.ids.filter(id => canvas.scene.walls.has(id));
+                if (added.length) await canvas.scene.deleteEmbeddedDocuments('Wall', added);
             } catch (error) {
                 console.error(`${MODULE.NAME}: could not take back the change`, error);
             }

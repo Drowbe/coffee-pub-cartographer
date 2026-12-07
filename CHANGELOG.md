@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [Unreleased]
+
+### CHANGED
+
+- **Ctrl-click cuts a wall with the walls tool open** (`scripts/manager-autowall.js`, `scripts/manager-walljoin.js`, `lang/en.json`). Cutting a scene wall in two was switched off the whole time the walls window was open. On the Draw tab, while drawing is on, Ctrl-click (Command-click on a Mac) now cuts the wall under the pointer with Points, Sketch or Select, places no point, and leaves a chain where it was; **Undo last** (Backspace) makes the wall whole again. With drawing off, and on the Options tab, it works on the Walls layer as it does with the window closed. The Map tab still cuts only the walls it has found. **Verified** by `tests/test-autowall-flow.mjs` and `tests/test-autowall-join.mjs`. **Not yet walked in a running world.**
+
 ## [14.3.1]
 
 ### ADDED

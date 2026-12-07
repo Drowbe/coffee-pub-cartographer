@@ -165,8 +165,10 @@ Nothing is cut near an end of a wall, where there is already a point. **Clean up
 cut walls into one again if they still run straight on. Foundry's own double-click is left alone: it
 opens the wall's settings.
 
-While the walls tool has a run going, Ctrl-click cuts the walls it has found instead, as above. Foundry
-uses Ctrl only when dragging out a chain of new walls, so a Ctrl-drag still does that.
+It works with the walls tool's window open too. On its **Draw** tab, while drawing is on, **Ctrl-click** cuts
+the wall under the pointer with Points, Sketch or Select, and **Undo last** (Backspace) makes it whole
+again. On the **Map** tab, Ctrl-click cuts the walls it has found instead, as above. Foundry uses Ctrl
+only when dragging out a chain of new walls, so a Ctrl-drag still does that when drawing is off.
 
 ## Joined walls in Foundry
 
