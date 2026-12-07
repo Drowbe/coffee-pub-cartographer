@@ -529,6 +529,22 @@ console.log('\ndrawing walls by hand, with points');
     check('a wall made terrain by Select is no door and has no threshold', changes.light === 10 && changes.door === 0 && changes.threshold.light === null && !('c' in changes), JSON.stringify(changes));
 }
 
+console.log('\nSelect on a scene with several levels');
+{
+    // The floor above has its wall in the same place, and is listed first.
+    canvas = makeCanvas(makeScene([{ c: [0, 100, 400, 100] }, { c: [0, 100, 400, 100] }]));
+    const [above, here] = canvas.scene.list;
+    above.levels = new Set(['upper']);
+    here.levels = new Set(['ground']);
+    canvas.level = { id: 'ground' };
+    const manager = build();
+    startSession(manager, { tab: 'draw', drawTool: 'select', drawKind: 'door' });
+    check('it takes the wall on the level in view', manager._wallAt([200, 100])?.id === here.id);
+    check('and snaps only to ends that can be seen', manager._wallEnds().length === 2);
+    canvas.level = { id: 'upper' };
+    check('another level in view is other walls', manager._wallAt([200, 100])?.id === above.id);
+}
+
 console.log('\nCtrl-click while drawing');
 for (const drawTool of ['point', 'sketch', 'select']) {
     canvas = makeCanvas(makeScene([{ c: [0, 100, 400, 100] }]));

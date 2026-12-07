@@ -214,6 +214,11 @@ The **Options** tab holds the settings that apply to every mode:
 - **Undo clean up** -- puts every wall the last clean-up moved or merged back as it was. It is kept
   until you close the game window; reloading forgets it.
 
+## Scenes with several levels
+
+The tool works on the level you are viewing. Select, snapping, doors and windows, cutting, joint dragging
+and Clean up walls take only the walls on that level, and those that belong to every level.
+
 ## Taking a run back
 
 **Undo** in the sub-menubar deletes every wall, door and window added by the last run, and makes whole

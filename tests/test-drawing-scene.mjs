@@ -12,7 +12,7 @@ import {
 } from '../scripts/utils-stamps.js';
 import { layerDocs, layerById, drawingLayer, LAYERS } from '../scripts/utils-layers.js';
 import { wallStrokeSegments, segmentsPath, strokeDrawingData, distanceToPolyline, drawingHit, keptGroup, wallKindById, wallKindData, discDrawingData, isOpeningKind, fitOpeningToWall, openingMarks, wallMaterialById, wallLineDrawings, wallThickness, wallLayer, ringWalls, OPENING_LIFT, DOOR_LEAF, WINDOW_GLASS } from '../scripts/utils-drawing.js';
-import { SKIP_JOIN } from '../scripts/utils-autowall.js';
+import { SKIP_JOIN, wallsOnLevel } from '../scripts/utils-autowall.js';
 import { terrainById, terrainPalette, smoothPath, buildTerrain, MAX_TEXTURE } from '../scripts/utils-terrain.js';
 
 const src = fs.readFileSync('scripts/manager-drawing.js', 'utf8');

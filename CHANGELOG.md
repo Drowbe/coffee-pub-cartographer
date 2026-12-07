@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [Unreleased]
+
+### FIXED
+
+- **On a scene with several levels, the wall tools work only on the level in view** (`scripts/utils-autowall.js`, `scripts/manager-autowall.js`, `scripts/manager-walljoin.js`, `scripts/manager-drawing.js`). Every wall lookup searched all levels, so where floors line up **Select** could turn a wall on another floor into the door or window, saying it had done so while nothing in view changed. Snapping to wall ends, fitting and cutting doors and windows, Ctrl-click cutting, joint dragging and **Clean up walls** reached other floors the same way. All now take only the walls Foundry shows on the viewed level, including walls that belong to every level. **Verified** by `tests/test-autowall-flow.mjs` and `tests/test-autowall-join.mjs`. **Not yet walked in a running world.** Walls a joint drag or clean-up already moved on another level are not put back.
+
 ## [14.3.2]
 
 ### CHANGED

@@ -6,7 +6,7 @@
 // joins it, that the follow-up is not itself followed, and that a setting turns it off.
 // It does not show that Foundry calls the hooks as this does.
 import fs from 'node:fs';
-import { planJoinedMove, snapNewWall, splitSegmentAt, SKIP_JOIN } from '../scripts/utils-autowall.js';
+import { planJoinedMove, snapNewWall, splitSegmentAt, SKIP_JOIN, wallsOnLevel } from '../scripts/utils-autowall.js';
 
 const src = fs.readFileSync('scripts/manager-walljoin.js', 'utf8');
 // The constants above the class, read from the source so the test uses the module's own numbers.
@@ -57,7 +57,7 @@ function world({ joinEnds = true, joinDistance = 0.3, isGM = true, shift = false
     const canvas = { scene, walls: { active: wallsLayer }, app: { view, stage: { toLocal: p => p } }, stage: { scale: { x: 1 } } };
     const ui = { notifications: { info() {} } };
     const PIXI = { Point: function (x, y) { return { x, y }; } };
-    const manager = new Function('game', 'Hooks', 'MODULE', 'planJoinedMove', 'snapNewWall', 'splitSegmentAt', 'SKIP_JOIN', 'canvas', 'ui', 'PIXI', `${body}\nreturn new WallJoinManager();`)(game, Hooks, MODULE, planJoinedMove, snapNewWall, splitSegmentAt, SKIP_JOIN, canvas, ui, PIXI);
+    const manager = new Function('game', 'Hooks', 'MODULE', 'planJoinedMove', 'snapNewWall', 'splitSegmentAt', 'SKIP_JOIN', 'wallsOnLevel', 'canvas', 'ui', 'PIXI', `${body}\nreturn new WallJoinManager();`)(game, Hooks, MODULE, planJoinedMove, snapNewWall, splitSegmentAt, SKIP_JOIN, wallsOnLevel, canvas, ui, PIXI);
     manager.initialize();
     // Drawing a wall: preCreate, which may change what is made, then it is there.
     const draw = (id, c, options = {}) => {
@@ -66,7 +66,7 @@ function world({ joinEnds = true, joinDistance = 0.3, isGM = true, shift = false
         scene.list.push(doc);
         return doc;
     };
-    return { scene, log, make, draw, manager, coords: () => Object.fromEntries(scene.list.map(w => [w.id, w.c.join(',')])) };
+    return { scene, log, make, draw, manager, canvas, coords: () => Object.fromEntries(scene.list.map(w => [w.id, w.c.join(',')])) };
 }
 
 console.log('dragging a wall end in Foundry');
@@ -156,6 +156,25 @@ console.log('\nCtrl-click cuts a wall in two');
     const player = world({ isGM: false });
     player.scene.list.push(player.make('a', [0, 0, 1000, 0]));
     check('for a player there is nothing', player.scene.list.length === 1);
+}
+
+console.log('\na scene with several levels');
+{
+    // Two floors with their walls in the same place, the one not being viewed listed first.
+    const floors = () => {
+        const w = world();
+        w.canvas.level = { id: 'ground' };
+        w.scene.list.push(w.make('up', [0, 0, 1000, 0]), w.make('down', [0, 0, 1000, 0]));
+        w.scene.list[0].levels = new Set(['upper']);
+        w.scene.list[1].levels = new Set(['ground']);
+        return w;
+    };
+    const cut = floors();
+    const done = await cut.manager.splitWallAt([400, 0]);
+    check('a cut is of the wall on the level in view', done?.id === 'down' && cut.coords().up === '0,0,1000,0', JSON.stringify(cut.coords()));
+    const move = floors();
+    await move.scene.updateEmbeddedDocuments('Wall', [{ _id: 'down', c: [0, 0, 1000, 200] }]);
+    check('moving a wall leaves the floor above where it is', move.coords().up === '0,0,1000,0', JSON.stringify(move.coords()));
 }
 
 console.log('\nwhen it does nothing');

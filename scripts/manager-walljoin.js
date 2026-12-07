@@ -14,7 +14,7 @@
 // joint back with it. The geometry is in utils-autowall.js (planJoinedMove).
 
 import { MODULE } from './const.js';
-import { planJoinedMove, snapNewWall, splitSegmentAt, SKIP_JOIN } from './utils-autowall.js';
+import { planJoinedMove, snapNewWall, splitSegmentAt, SKIP_JOIN, wallsOnLevel } from './utils-autowall.js';
 
 /** How far, in screen pixels, a click may move and still be a click. */
 const CLICK_PIXELS = 4;
@@ -86,7 +86,7 @@ class WallJoinManager {
         if (!game.user.isGM || !scene) return false;
         const reach = WALL_PIXELS / (canvas.stage?.scale?.x || 1);
         let best = null;
-        for (const wall of scene.walls.contents) {
+        for (const wall of this._wallsOf(scene)) {
             const [x1, y1, x2, y2] = wall.c;
             const dx = x2 - x1;
             const dy = y2 - y1;
@@ -116,6 +116,11 @@ class WallJoinManager {
         return { id: best.wall.id, c: [x1, y1, x2, y2], tail: made?.[0]?.id ?? null };
     }
 
+    /** A scene's walls on the level being viewed, so nothing on another floor is joined or cut. */
+    _wallsOf(scene) {
+        return wallsOnLevel(scene.walls.contents, scene === canvas?.scene ? canvas.level?.id : null);
+    }
+
     /** Whether it is on, and how near another end an end must be let go to join it, in grid squares. */
     settings() {
         return {
@@ -135,7 +140,7 @@ class WallJoinManager {
         const c = data?.c ?? document.c;
         if (!c || c.length !== 4) return;
         const grid = Number(scene.grid?.size) || 100;
-        const snapped = snapNewWall(scene.walls.contents.map(wall => ({ id: wall.id, c: [...wall.c] })), [...c], squares * grid);
+        const snapped = snapNewWall(this._wallsOf(scene).map(wall => ({ id: wall.id, c: [...wall.c] })), [...c], squares * grid);
         if (snapped.some((value, index) => value !== c[index])) document.updateSource({ c: snapped });
     }
 
@@ -153,7 +158,7 @@ class WallJoinManager {
         // Shift is Foundry's own "do not snap"; it holds back the joining to another end too.
         const shift = game.keyboard?.downKeys?.has('ShiftLeft') || game.keyboard?.downKeys?.has('ShiftRight');
         const grid = Number(scene.grid?.size) || 100;
-        const walls = scene.walls.contents.map(wall => ({ id: wall.id, c: [...wall.c] }));
+        const walls = this._wallsOf(scene).map(wall => ({ id: wall.id, c: [...wall.c] }));
         const plan = planJoinedMove(walls, document.id, [...document.c], [...changes.c], { reach: shift ? 0 : squares * grid });
         if (!plan) return;
         changes.c = plan.c;

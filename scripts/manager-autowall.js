@@ -14,7 +14,7 @@
 
 import { MODULE } from './const.js';
 import { cartographerToolbar } from './manager-toolbar.js';
-import { labBuffer, mapWall, mapOpening, findOpening, cleanupEnds, splitSegmentAt, mergeStraightAt, mergeWalls, openingOnWall, splitWallAt, countNearEnds, SKIP_JOIN, transformFromCorners, sketchToSegments } from './utils-autowall.js';
+import { labBuffer, mapWall, mapOpening, findOpening, cleanupEnds, splitSegmentAt, mergeStraightAt, mergeWalls, openingOnWall, splitWallAt, countNearEnds, SKIP_JOIN, transformFromCorners, sketchToSegments, wallsOnLevel } from './utils-autowall.js';
 import { AutoWallWindow } from './window-autowall.js';
 import { wallJoinManager } from './manager-walljoin.js';
 
@@ -541,7 +541,7 @@ class AutoWallManager {
 
         // The walls were drawn around it, so the door is the gap they left: the two
         // wall ends that face each other with the click between. No picture needed.
-        const gap = findOpening(canvas.scene.walls.contents.map(wall => [...wall.c]), session.seeds[0], { grid });
+        const gap = findOpening(this._wallsInView().map(wall => [...wall.c]), session.seeds[0], { grid });
         if (gap) {
             const segment = gap.map(point => point.map(Math.round));
             session.result = {
@@ -570,7 +570,7 @@ class AutoWallManager {
 
         // A wall drawn straight through it: the click is on the wall, away from its ends, and the
         // opening goes there, to be cut out of the wall when it is added.
-        const plain = canvas.scene.walls.contents.filter(wall => this._mergeKey(wall) !== null);
+        const plain = this._wallsInView().filter(wall => this._mergeKey(wall) !== null);
         const onWall = openingOnWall(plain.map(wall => [...wall.c]), session.seeds[0], candidate, { grid });
         if (onWall) {
             session.segments = [onWall.segment];
@@ -588,10 +588,17 @@ class AutoWallManager {
         this._reportResult(session);
     }
 
-    /** Every end of every wall on the scene, in scene pixels. */
+    /** The walls on the level being viewed: the only ones that can be seen, and so worked on. */
+    _wallsInView() {
+        return wallsOnLevel(canvas.scene.walls.contents, canvas.level?.id);
+    }
+
+    /** Every end of every wall in view, in scene pixels. */
     _wallEnds() {
-        if (!this._endsCache) {
-            this._endsCache = canvas.scene.walls.contents.flatMap(wall => [[wall.c[0], wall.c[1]], [wall.c[2], wall.c[3]]]);
+        // Looking at another level is looking at other walls.
+        if (!this._endsCache || this._endsLevel !== canvas.level?.id) {
+            this._endsLevel = canvas.level?.id;
+            this._endsCache = this._wallsInView().flatMap(wall => [[wall.c[0], wall.c[1]], [wall.c[2], wall.c[3]]]);
         }
         return this._endsCache;
     }
@@ -953,7 +960,7 @@ class AutoWallManager {
         const scene = canvas.scene;
         if (!game.user.isGM || !scene || !this.session) return;
         const grid = Number(scene.grid.size) || 100;
-        const documents = scene.walls.contents;
+        const documents = this._wallsInView();
         const walls = documents.map(wall => ({ id: wall.id, c: [...wall.c] }));
 
         // First the ends that are near each other are brought together...
@@ -1406,7 +1413,7 @@ class AutoWallManager {
     _wallAt(point) {
         const reach = HANDLE_PIXELS / (canvas.stage?.scale?.x || 1);
         let best = null;
-        for (const wall of canvas.scene.walls.contents) {
+        for (const wall of this._wallsInView()) {
             const [x1, y1, x2, y2] = wall.c;
             const dx = x2 - x1;
             const dy = y2 - y1;
@@ -1739,7 +1746,7 @@ class AutoWallManager {
      * window is not a wall to put another into.
      */
     _splitFor(segment) {
-        for (const wall of canvas.scene.walls.contents) {
+        for (const wall of this._wallsInView()) {
             if (this._mergeKey(wall) === null) continue;
             const cut = splitWallAt([...wall.c], segment);
             if (cut) return { wall, pieces: cut.pieces };

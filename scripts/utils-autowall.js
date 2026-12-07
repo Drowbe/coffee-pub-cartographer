@@ -1293,3 +1293,13 @@ export function sketchToSegments(points, { epsilon = 3, closeDistance = 0 } = {}
     }
     return segments;
 }
+
+/**
+ * The walls that are on a level, as Foundry decides it: a wall that names no level is on all of
+ * them. Walls on other levels cannot be seen, so nothing may be picked, joined or cut among them.
+ * With no level given, every wall.
+ */
+export function wallsOnLevel(walls, levelId) {
+    if (!levelId) return walls;
+    return walls.filter(wall => !wall.levels?.size || wall.levels.has(levelId));
+}

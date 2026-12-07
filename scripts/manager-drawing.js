@@ -8,7 +8,7 @@ import { notify } from './utils-toast.js';
 import { STAMPS, stampById, isStamp, isProceduralStamp, buildStamp, stampPalette, drawStamp, stampDrawingData, parseColor, stampSquares, isScatterStamp, isScaledStamp, stampTurn, stampLayer, stampFootprint, stampBlocks, stampUnder } from './utils-stamps.js';
 import { wallStrokeSegments, segmentsPath, strokeDrawingData, distanceToPolyline, drawingHit, keptGroup, wallKindById, wallKindData, discDrawingData, isOpeningKind, fitOpeningToWall, openingMarks, wallMaterialById, wallLineDrawings, wallThickness, wallLayer, OPENING_LIFT, ringWalls } from './utils-drawing.js';
 import { layerDocs, layerById, drawingLayer } from './utils-layers.js';
-import { SKIP_JOIN } from './utils-autowall.js';
+import { SKIP_JOIN, wallsOnLevel } from './utils-autowall.js';
 import { terrainById, terrainPalette, smoothPath, buildTerrain, MAX_TEXTURE } from './utils-terrain.js';
 import { routePixels, gridDistance } from './utils-routes.js';
 import { formatDistance } from './utils-travel.js';
@@ -4874,7 +4874,7 @@ class DrawingTool {
         // walls tool does: what is before it and what is after it are left as walls.
         let cut = null;
         if (opening) {
-            const plain = scene.walls.contents.filter(wall => this._isSolidWall(wall));
+            const plain = wallsOnLevel(scene.walls.contents, canvas.level?.id).filter(wall => this._isSolidWall(wall));
             const fit = fitOpeningToWall(plain.map(wall => [...wall.c]), segments[0] ?? [points[0], points[points.length - 1]], { grid });
             if (fit) {
                 cut = { wall: plain[fit.wall], pieces: fit.pieces };

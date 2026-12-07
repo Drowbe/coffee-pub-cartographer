@@ -880,7 +880,7 @@
 		"autowall.joinDistance": "Join distance",
 		"autowall.joinDistanceHint": "How near, in grid squares, an end must be let go to another to join it, and wall ends must be for Clean up walls to join them. Also the Join Distance setting.",
 		"autowall.cleanup": "Clean up walls",
-		"autowall.cleanupHint": "Joins the ends of every wall on this scene that are within the join distance, and makes walls that run on in a straight line into one wall. Doors and windows are joined to the walls, but stay as they are.",
+		"autowall.cleanupHint": "Joins the ends of every wall on this scene (on the level you are viewing) that are within the join distance, and makes walls that run on in a straight line into one wall. Doors and windows are joined to the walls, but stay as they are.",
 		"autowall.cleanupUndo": "Undo clean up",
 		"autowall.cleanupNothing": "Nothing to do: no wall ends are within the join distance, and no walls run on straight from each other.",
 		"autowall.cleanupDone": "{joined} wall ends joined, and {merged} walls that ran on straight were made one.",

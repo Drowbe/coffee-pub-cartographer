@@ -7,7 +7,7 @@
 // walls are written, moved, deleted and put back, and that a clean-up undone leaves the
 // scene exactly as it was.
 import fs from 'node:fs';
-import { cleanupEnds, mergeWalls, splitWallAt, countNearEnds, SKIP_JOIN } from '../scripts/utils-autowall.js';
+import { cleanupEnds, mergeWalls, splitWallAt, countNearEnds, SKIP_JOIN, wallsOnLevel } from '../scripts/utils-autowall.js';
 
 const src = fs.readFileSync('scripts/manager-autowall.js', 'utf8');
 const slice = (from, to) => {
@@ -74,6 +74,7 @@ const Harness = eval(`(class Harness {
     _setCleanupStatus(text) { this.cleanupStatus = text; }
     _setStatus(text, tone) { this.status = { text, tone }; }
     _clearPreview() { this.cleared++; }
+    _wallsInView() { return wallsOnLevel(canvas.scene.walls.contents, canvas.level?.id); }
 ${cleaning}
 ${writing}
 })`);
