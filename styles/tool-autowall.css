@@ -68,3 +68,10 @@
     display: flex;
     gap: 8px;
 }
+
+/* The cursor over the map while the walls tool has it. Important, to outlast the one Foundry
+   writes on the canvas itself; Foundry's variables keep a world's own cursor art. */
+canvas.cartographer-cursor-crosshair { cursor: crosshair !important; }
+canvas.cartographer-cursor-arrow { cursor: var(--cursor-default, default) !important; }
+canvas.cartographer-cursor-pointer { cursor: var(--cursor-pointer, pointer) !important; }
+canvas.cartographer-cursor-move { cursor: move !important; }

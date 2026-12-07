@@ -73,7 +73,9 @@ function makeScene(wallData = []) {
 }
 
 function makeCanvas(scene, tiles = []) {
-    const view = { getBoundingClientRect: () => ({ left: 0, top: 0 }), style: {}, addEventListener() {}, removeEventListener() {} };
+    const worn = new Set();
+    const classList = { toggle: (name, on) => { if (on) worn.add(name); else worn.delete(name); } };
+    const view = { getBoundingClientRect: () => ({ left: 0, top: 0 }), style: {}, classList, cursor: () => [...worn].join().replace('cartographer-cursor-', ''), addEventListener() {}, removeEventListener() {} };
     return {
         scene, ready: true, interface: anything(), level: null, dimensions: { distance: 5, sceneRect: { x: 0, y: 0, width: 400, height: 200 } },
         grid: { getSnappedPoint: p => ({ x: Math.round(p.x / GRID) * GRID, y: Math.round(p.y / GRID) * GRID }) },
@@ -564,6 +566,29 @@ console.log('\nSelect on a wall shared by two levels');
     check('the copy is made first, so a failure leaves no gap', calls().indexOf('create') < calls().indexOf('update'), JSON.stringify(calls()));
     await manager.drawBack();
     check('Undo last takes the copy away', canvas.scene.list.length === 1 && canvas.scene.list[0].id === shared.id, JSON.stringify(canvas.scene.list.map(w => w.id)));
+}
+
+console.log('\nthe cursor over the map');
+{
+    canvas = makeCanvas(makeScene([{ c: [0, 100, 400, 100] }]));
+    const manager = build();
+    startSession(manager, { tab: 'draw', drawTool: 'point', drawKind: 'door' });
+    const cursor = () => canvas.app.view.cursor();
+    manager.toggleDraw();
+    check('placing points is a crosshair', cursor() === 'crosshair', cursor());
+    manager.setDrawTool('select');
+    check('Select is an arrow', cursor() === 'arrow', cursor());
+    manager._onPointerMove(event(200, 100));
+    check('and a pointing hand over a wall a click would change', cursor() === 'pointer', cursor());
+    manager._onPointerMove(event(200, 300));
+    check('the arrow again off it', cursor() === 'arrow', cursor());
+    manager.setDrawKind('wall');
+    manager._onPointerMove(event(200, 100));
+    check('with Walls chosen a click changes nothing, so no hand', cursor() === 'arrow', cursor());
+    manager._onPointerMove(event(200, 100, { ctrlKey: true }));
+    check('unless Ctrl is held, which cuts', cursor() === 'pointer', cursor());
+    manager.toggleDraw();
+    check('drawing off, the cursor is Foundry\'s', cursor() === '', cursor());
 }
 
 console.log('\nCtrl-click while drawing');

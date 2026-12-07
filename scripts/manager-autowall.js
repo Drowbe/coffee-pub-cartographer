@@ -45,6 +45,8 @@ const DRAW_KINDS = ['wall', 'terrain', 'door', 'window'];
 /** What each kind is called in the status line, and the colour of its line while it is drawn. */
 const KIND_NAMES = { terrain: 'kindTerrain', door: 'kindDoor', window: 'kindWindow' };
 const KIND_COLORS = { wall: 0xe03a2e, terrain: 0xe0a64a, door: 0x5b7bff, window: 0x6fd0ff };
+/** The cursors this tool puts over the map, each a class of its own in tool-autowall.css. */
+const CURSORS = ['crosshair', 'arrow', 'pointer', 'move'];
 const HINTS = { wall: 'hint', door: 'hintDoor', window: 'hintWindow' };
 /** How long, in ms, the controls settle before the walls are worked out again. */
 const SETTLE_MS = 160;
@@ -228,7 +230,7 @@ class AutoWallManager {
         const window = this.window;
         this.window = null;
         if (window) void window.close();
-        if (canvas?.app?.view) canvas.app.view.style.cursor = '';
+        this._setCursor('');
         this.session = null;
         this._status = null;
         this._endsCache = null;
@@ -872,6 +874,7 @@ class AutoWallManager {
         session.segments = [];
         this._clearPreview();
         this._status = { text: this._localize(HINTS[mode]), tone: '' };
+        this._syncCursor();
         void this.window?.render();
     }
 
@@ -1129,7 +1132,7 @@ class AutoWallManager {
         if (!this._onCanvas(event)) return;
         if (this._drawing()) return this._drawMove(event);
         if (this._drag || !this.session?.image || this.session.options.tab !== 'map') return;
-        canvas.app.view.style.cursor = this._handleAt(this._scenePoint(event)) ? 'move' : 'crosshair';
+        this._setCursor(this._handleAt(this._scenePoint(event)) ? 'move' : 'crosshair');
     }
 
     _onDragMove(event) {
@@ -1262,12 +1265,25 @@ class AutoWallManager {
         return !!session && session.options.tab === 'draw' && session.draw.active;
     }
 
-    /** The cursor over the map: a crosshair while it is being read or drawn on, Foundry's own otherwise. */
+    /**
+     * The cursor over the map while it is being read or drawn on, Foundry's own otherwise: a
+     * crosshair where something is placed, an arrow for Select.
+     */
     _syncCursor() {
-        if (!canvas?.app?.view) return;
         const session = this.session;
         const ours = !!session && (session.options.tab === 'map' || this._drawing());
-        canvas.app.view.style.cursor = ours ? 'crosshair' : '';
+        const selecting = ours && session.options.tab === 'draw' && session.options.drawTool === 'select';
+        this._setCursor(!ours ? '' : selecting ? 'arrow' : 'crosshair');
+    }
+
+    /**
+     * Set as a class, not as the canvas's own style: Foundry writes that as the pointer passes
+     * over walls and tokens, which would take our cursor away. A class marked important outlasts it.
+     */
+    _setCursor(name) {
+        const classes = canvas?.app?.view?.classList;
+        if (!classes) return;
+        for (const cursor of CURSORS) classes.toggle(`cartographer-cursor-${cursor}`, cursor === name);
     }
 
     setDrawTool(tool) {
@@ -1276,6 +1292,7 @@ class AutoWallManager {
         this._drawEndChain({ quiet: true });
         session.options.drawTool = tool;
         writeOptions(session.options);
+        this._syncCursor();
         void this.window?.render();
     }
 
@@ -1284,6 +1301,7 @@ class AutoWallManager {
         if (!session || !DRAW_KINDS.includes(kind) || session.options.drawKind === kind) return;
         session.options.drawKind = kind;
         writeOptions(session.options);
+        this._syncCursor();
         void this.window?.render();
     }
 
@@ -1475,11 +1493,14 @@ class AutoWallManager {
         await draw.queue;
     }
 
-    /** The wall under the pointer, outlined, so the GM sees what a click will change. */
-    _selectSync(point) {
+    /** The wall under the pointer, outlined, and a pointing hand, so the GM sees what a click will change. */
+    _selectSync(point, cutting = false) {
+        const under = point ? this._wallAt(point) : null;
+        const wall = this.session.options.drawKind !== 'wall' ? under : null;
+        // With Ctrl held a click cuts, whatever is chosen to draw.
+        this._setCursor(wall || (cutting && under) ? 'pointer' : 'arrow');
         if (!this._layer()) return;
         this._clearPreview();
-        const wall = point && this.session.options.drawKind !== 'wall' ? this._wallAt(point) : null;
         if (!wall) return;
         const line = Math.max(3, (Number(canvas.scene.grid.size) || 100) * 0.06);
         const color = KIND_COLORS[this.session.options.drawKind] ?? 0xffd23f;
@@ -1676,7 +1697,7 @@ class AutoWallManager {
     _drawMove(event) {
         if (this.session.options.drawTool === 'sketch') return;
         const point = this._scenePoint(event);
-        if (this.session.options.drawTool === 'select') return this._selectSync(point);
+        if (this.session.options.drawTool === 'select') return this._selectSync(point, event.ctrlKey || event.metaKey);
         if (!point) return;
         const target = this._drawTarget(point, event.shiftKey);
         this._drawSync(target.point, target.node);
