@@ -8,7 +8,7 @@ import { notify } from './utils-toast.js';
 import { STAMPS, stampById, isStamp, isProceduralStamp, buildStamp, stampPalette, drawStamp, stampDrawingData, parseColor, stampSquares, isScatterStamp, isScaledStamp, stampTurn, stampLayer, stampFootprint, stampBlocks, stampUnder } from './utils-stamps.js';
 import { wallStrokeSegments, segmentsPath, strokeDrawingData, distanceToPolyline, drawingHit, keptGroup, wallKindById, wallKindData, discDrawingData, isOpeningKind, fitOpeningToWall, openingMarks, wallMaterialById, wallLineDrawings, wallThickness, wallLayer, OPENING_LIFT, ringWalls } from './utils-drawing.js';
 import { layerDocs, layerById, drawingLayer } from './utils-layers.js';
-import { SKIP_JOIN, wallsOnLevel } from './utils-autowall.js';
+import { SKIP_JOIN, wallsOnLevel, otherLevels } from './utils-autowall.js';
 import { terrainById, terrainPalette, smoothPath, buildTerrain, MAX_TEXTURE } from './utils-terrain.js';
 import { routePixels, gridDistance } from './utils-routes.js';
 import { formatDistance } from './utils-travel.js';
@@ -4902,6 +4902,14 @@ class DrawingTool {
             delete tail._id;
             tail.c = cut.pieces[1];
             wallData.push(tail);
+        }
+        // The opening is on this level only: the other levels the wall is on keep a wall there.
+        const elsewhere = cut ? otherLevels(cut.wall, scene, canvas.level?.id) : [];
+        if (elsewhere.length) {
+            const [a, b] = segments[0];
+            const filler = cut.wall.toObject();
+            delete filler._id;
+            wallData.push({ ...filler, c: [a[0], a[1], b[0], b[1]], levels: elsewhere });
         }
         // The line over them is the colour of the kind, so a kind can be told from another on the map,
         // laid over a darker, wider line, so it shows on a pale map as well as a dark one.

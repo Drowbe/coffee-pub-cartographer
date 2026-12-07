@@ -219,6 +219,9 @@ The **Options** tab holds the settings that apply to every mode:
 The tool works on the level you are viewing. Select, snapping, doors and windows, cutting, joint dragging
 and Clean up walls take only the walls on that level, and those that belong to every level.
 
+Select, and adding a door or window into a wall, change a wall that is shared between levels on the
+level you are viewing only: the other levels keep a wall as it was.
+
 ## Taking a run back
 
 **Undo** in the sub-menubar deletes every wall, door and window added by the last run, and makes whole

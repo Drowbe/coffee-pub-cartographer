@@ -54,7 +54,7 @@ const documentStand = {
     }),
     addEventListener() {}, removeEventListener() {}
 };
-const foundry = { utils: { escapeHTML: text => String(text) } };
+const foundry = { utils: { escapeHTML: text => String(text), deepClone: value => (value === undefined ? undefined : structuredClone(value)) } };
 const CONFIG = { Wall: { doorSounds: { wood: { label: 'Wood' } }, animationTypes: { slide: { label: 'Slide' } } } };
 const PIXI = { Matrix: function () { return anything(); }, Container: function () { return anything(); }, Graphics: function () { return anything(); }, Sprite: function () { return anything(); }, Point: function (x, y) { return { x, y }; }, Texture: { from: () => anything() } };
 
@@ -68,7 +68,7 @@ function makeScene(wallData = []) {
     scene.walls = { get contents() { return scene.list; }, has: id => scene.list.some(w => w.id === id), filter: fn => scene.list.filter(fn) };
     scene.createEmbeddedDocuments = async (_type, data) => { scene.calls.push(['create', data]); return data.map(item => { const doc = make(item); scene.list.push(doc); return doc; }); };
     scene.deleteEmbeddedDocuments = async (_type, ids) => { scene.list = scene.list.filter(w => !ids.includes(w.id)); };
-    scene.updateEmbeddedDocuments = async (_type, updates) => { for (const update of updates) Object.assign(scene.list.find(w => w.id === update._id), { c: [...update.c] }); };
+    scene.updateEmbeddedDocuments = async (_type, updates) => { scene.calls.push(['update', updates]); for (const { _id, ...changes } of updates) Object.assign(scene.list.find(w => w.id === _id), changes); };
     return scene;
 }
 
@@ -543,6 +543,27 @@ console.log('\nSelect on a scene with several levels');
     check('and snaps only to ends that can be seen', manager._wallEnds().length === 2);
     canvas.level = { id: 'upper' };
     check('another level in view is other walls', manager._wallAt([200, 100])?.id === above.id);
+}
+
+console.log('\nSelect on a wall shared by two levels');
+{
+    canvas = makeCanvas(makeScene([{ c: [0, 100, 400, 100] }]));
+    canvas.scene.levels = new Set([{ id: 'ground' }, { id: 'first' }]);
+    canvas.level = { id: 'first' };
+    const shared = canvas.scene.list[0];
+    const manager = build();
+    const session = startSession(manager, { tab: 'draw', drawTool: 'select', drawKind: 'door' });
+    manager.toggleDraw();
+    const click = async () => { manager._onPointerDown(event(200, 100)); manager._onPointerUp(event(200, 100)); await session.draw.queue; };
+    const calls = () => canvas.scene.calls.map(call => call[0]);
+    await click();
+    const [, [kept]] = canvas.scene.calls.find(call => call[0] === 'create');
+    const [, [changed]] = canvas.scene.calls.find(call => call[0] === 'update');
+    check('the wall is a door on the level in view only', changed._id === shared.id && changed.door === 1 && changed.levels.join() === 'first', JSON.stringify(changed));
+    check('and the other level keeps it as it was', kept.levels.join() === 'ground' && !kept.door && JSON.stringify(kept.c) === '[0,100,400,100]', JSON.stringify(kept));
+    check('the copy is made first, so a failure leaves no gap', calls().indexOf('create') < calls().indexOf('update'), JSON.stringify(calls()));
+    await manager.drawBack();
+    check('Undo last takes the copy away', canvas.scene.list.length === 1 && canvas.scene.list[0].id === shared.id, JSON.stringify(canvas.scene.list.map(w => w.id)));
 }
 
 console.log('\nCtrl-click while drawing');

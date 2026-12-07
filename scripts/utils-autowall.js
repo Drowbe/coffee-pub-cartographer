@@ -1303,3 +1303,13 @@ export function wallsOnLevel(walls, levelId) {
     if (!levelId) return walls;
     return walls.filter(wall => !wall.levels?.size || wall.levels.has(levelId));
 }
+
+/**
+ * The levels a wall is on besides the one being viewed. An opening cut into such a wall belongs
+ * to the viewed level only, so these must keep a wall where it goes.
+ */
+export function otherLevels(wall, scene, levelId) {
+    if (!levelId || !(scene.levels?.size > 1)) return [];
+    const on = wall.levels?.size ? Array.from(wall.levels) : Array.from(scene.levels, level => level.id);
+    return on.filter(id => id !== levelId);
+}

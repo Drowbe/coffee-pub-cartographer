@@ -14,7 +14,7 @@
 
 import { MODULE } from './const.js';
 import { cartographerToolbar } from './manager-toolbar.js';
-import { labBuffer, mapWall, mapOpening, findOpening, cleanupEnds, splitSegmentAt, mergeStraightAt, mergeWalls, openingOnWall, splitWallAt, countNearEnds, SKIP_JOIN, transformFromCorners, sketchToSegments, wallsOnLevel } from './utils-autowall.js';
+import { labBuffer, mapWall, mapOpening, findOpening, cleanupEnds, splitSegmentAt, mergeStraightAt, mergeWalls, openingOnWall, splitWallAt, countNearEnds, SKIP_JOIN, transformFromCorners, sketchToSegments, wallsOnLevel, otherLevels } from './utils-autowall.js';
 import { AutoWallWindow } from './window-autowall.js';
 import { wallJoinManager } from './manager-walljoin.js';
 
@@ -1445,14 +1445,26 @@ class AutoWallManager {
         const wall = this._wallAt(point);
         if (!wall) return;
         const changes = this._openingChanges(kind);
-        const previous = wall.toObject();
-        const restore = { _id: wall.id };
-        for (const key of Object.keys(changes)) restore[key] = foundry.utils.deepClone(previous[key]);
         const draw = session.draw;
         draw.queue = draw.queue.then(async () => {
             try {
-                await canvas.scene.updateEmbeddedDocuments('Wall', [{ _id: wall.id, ...changes }], { [SKIP_JOIN]: true });
-                draw.history.push({ ids: [], restore: [restore] });
+                // Read when its turn comes: a click before this one may have changed the wall.
+                const previous = wall.toObject();
+                // A wall shared with other levels is changed on this one only: they get a wall as it was.
+                const elsewhere = otherLevels(wall, canvas.scene, canvas.level?.id);
+                const update = elsewhere.length ? { ...changes, levels: [canvas.level.id] } : changes;
+                const restore = { _id: wall.id };
+                for (const key of Object.keys(update)) restore[key] = foundry.utils.deepClone(previous[key]);
+                let added = [];
+                if (elsewhere.length) {
+                    const keep = { ...previous, levels: elsewhere };
+                    delete keep._id;
+                    // The new wall first, so if the second step fails there is an overlap and not a gap.
+                    const made = await canvas.scene.createEmbeddedDocuments('Wall', [keep], { [SKIP_JOIN]: true });
+                    added = (made ?? []).map(each => each.id);
+                }
+                await canvas.scene.updateEmbeddedDocuments('Wall', [{ _id: wall.id, ...update }], { [SKIP_JOIN]: true });
+                draw.history.push({ ids: added, restore: [restore] });
                 this._endsCache = null;
                 this._setDrawStatus(this._localize('drawConverted', { kind: this._kindName(kind) }));
             } catch (error) {
@@ -1716,7 +1728,11 @@ class AutoWallManager {
         const { options } = session;
         const data = { c, flags: { [MODULE.ID]: { [FLAG]: { run, kind: mode } } } };
         // On a scene with several levels a wall belongs to the level being looked at.
-        if (canvas.scene.levels?.size > 1 && canvas.level?.id) data.levels = [canvas.level.id];
+        if (canvas.scene.levels?.size > 1 && canvas.level?.id) {
+            data.levels = [canvas.level.id];
+            // Where it was made, so Undo takes back what was done on the level being looked at.
+            data.flags[MODULE.ID][FLAG].level = canvas.level.id;
+        }
         if (mode === 'door') {
             const states = CONST.WALL_DOOR_STATES;
             Object.assign(data, {
@@ -1773,13 +1789,19 @@ class AutoWallManager {
         if (cut) {
             const original = cut.wall;
             data[0].flags[MODULE.ID][FLAG].splitFrom = { id: original.id, c: [...original.c] };
-            if (cut.pieces.length === 2) {
-                const tail = original.toObject();
-                delete tail._id;
-                tail.c = cut.pieces[1];
-                tail.flags = { ...tail.flags, [MODULE.ID]: { ...(tail.flags?.[MODULE.ID] ?? {}), [FLAG]: { run, kind: 'wall' } } };
-                data.push(tail);
-            }
+            const { level } = data[0].flags[MODULE.ID][FLAG];
+            // A wall of the run that is otherwise the one cut.
+            const copy = c => {
+                const wall = original.toObject();
+                delete wall._id;
+                wall.c = c;
+                wall.flags = { ...wall.flags, [MODULE.ID]: { ...(wall.flags?.[MODULE.ID] ?? {}), [FLAG]: { run, kind: 'wall', ...(level ? { level } : {}) } } };
+                return wall;
+            };
+            if (cut.pieces.length === 2) data.push(copy(cut.pieces[1]));
+            // The opening is on this level only: the other levels the wall is on keep a wall there.
+            const elsewhere = otherLevels(original, canvas.scene, canvas.level?.id);
+            if (elsewhere.length) data.push({ ...copy([...data[0].c]), levels: elsewhere });
         }
         try {
             await canvas.scene.createEmbeddedDocuments('Wall', data, { [SKIP_JOIN]: true });
@@ -1802,16 +1824,22 @@ class AutoWallManager {
         this._setStatus(this._localize(mode === 'wall' ? 'afterWalls' : HINTS[mode]));
     }
 
-    /** The walls this last drew on the scene, as one: every wall of the latest run. */
+    /** The walls this last drew on the level being viewed, as one: every wall of the latest run there. */
     async undo() {
         if (!game.user.isGM || !canvas?.scene) return;
-        const mine = canvas.scene.walls.filter(wall => Number.isFinite(wall.getFlag(MODULE.ID, FLAG)?.run));
+        const inView = new Set(this._wallsInView());
+        // A run made on another level is not this level's to undo, though pieces of a shared wall show here.
+        const mine = canvas.scene.walls.filter(wall => {
+            const made = wall.getFlag(MODULE.ID, FLAG);
+            return Number.isFinite(made?.run) && (made.level ? made.level === canvas.level?.id : inView.has(wall));
+        });
         if (!mine.length) {
             ui.notifications.info(this._localize('noUndo'));
             return;
         }
         const latest = Math.max(...mine.map(wall => wall.getFlag(MODULE.ID, FLAG).run));
-        const run = mine.filter(wall => wall.getFlag(MODULE.ID, FLAG).run === latest);
+        // All of the run, with what it left on other levels.
+        const run = canvas.scene.walls.filter(wall => wall.getFlag(MODULE.ID, FLAG)?.run === latest);
         const ids = run.map(wall => wall.id);
         // A wall an opening was cut out of is made whole again before what was added is taken away.
         const restores = run.map(wall => wall.getFlag(MODULE.ID, FLAG).splitFrom)

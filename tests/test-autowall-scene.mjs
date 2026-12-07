@@ -7,7 +7,7 @@
 // walls are written, moved, deleted and put back, and that a clean-up undone leaves the
 // scene exactly as it was.
 import fs from 'node:fs';
-import { cleanupEnds, mergeWalls, splitWallAt, countNearEnds, SKIP_JOIN, wallsOnLevel } from '../scripts/utils-autowall.js';
+import { cleanupEnds, mergeWalls, splitWallAt, countNearEnds, SKIP_JOIN, wallsOnLevel, otherLevels } from '../scripts/utils-autowall.js';
 
 const src = fs.readFileSync('scripts/manager-autowall.js', 'utf8');
 const slice = (from, to) => {
@@ -235,6 +235,26 @@ console.log('\na door on a wall that runs straight through it');
     await new Harness(over).accept();
     const door = scene.list.find(w => w.door === 1);
     check('an opening laid over a door does not cut the door', door.c.join(',') === '300,100,400,100', door.c.join(','));
+}
+
+console.log('\na door cut into a wall shared by two levels');
+{
+    const scene = makeScene([{ c: [0, 100, 1000, 100] }]);
+    scene.levels = new Set([{ id: 'ground' }, { id: 'first' }]);
+    canvas = { scene, dimensions: { distance: 5 }, level: { id: 'first' } };
+    const session = { mode: 'door', options: { ...options }, result: { capped: false, tooThick: false, tooLong: false }, segments: [[[350, 100], [450, 100]]], seeds: [] };
+    await new Harness(session).accept();
+    const there = scene.list.filter(w => w.c.join(',') === '350,100,450,100');
+    const seen = () => JSON.stringify(there.map(w => [w.door, [...w.levels]]));
+    check('the door is on the level in view', there.some(w => w.door === 1 && [...w.levels].join() === 'first'), seen());
+    check('and the other level keeps a wall there, not a hole', there.some(w => w.door === 0 && [...w.levels].join() === 'ground'), seen());
+
+    canvas.level = { id: 'ground' };
+    await new Harness({ options }).undo();
+    check('Undo on the other level leaves it alone', scene.list.length === 4, JSON.stringify(coords(scene)));
+    canvas.level = { id: 'first' };
+    await new Harness({ options }).undo();
+    check('Undo where it was made makes the wall whole, with nothing left behind', scene.list.length === 1 && scene.list[0].c.join(',') === '0,100,1000,100', JSON.stringify(coords(scene)));
 }
 
 console.log('\ntaking a run back');

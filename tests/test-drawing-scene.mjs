@@ -12,7 +12,7 @@ import {
 } from '../scripts/utils-stamps.js';
 import { layerDocs, layerById, drawingLayer, LAYERS } from '../scripts/utils-layers.js';
 import { wallStrokeSegments, segmentsPath, strokeDrawingData, distanceToPolyline, drawingHit, keptGroup, wallKindById, wallKindData, discDrawingData, isOpeningKind, fitOpeningToWall, openingMarks, wallMaterialById, wallLineDrawings, wallThickness, wallLayer, ringWalls, OPENING_LIFT, DOOR_LEAF, WINDOW_GLASS } from '../scripts/utils-drawing.js';
-import { SKIP_JOIN, wallsOnLevel } from '../scripts/utils-autowall.js';
+import { SKIP_JOIN, wallsOnLevel, otherLevels } from '../scripts/utils-autowall.js';
 import { terrainById, terrainPalette, smoothPath, buildTerrain, MAX_TEXTURE } from '../scripts/utils-terrain.js';
 
 const src = fs.readFileSync('scripts/manager-drawing.js', 'utf8');
@@ -454,6 +454,24 @@ console.log('\nthe marks on a door and a window');
     check('and a kind that has none, none', openingMarks('wall', [[0, 0], [100, 0]], { weight: 6, color: '#fff', casing: '#000' }).length === 0);
     const turned = openingMarks('door', [[0, 0], [0, 100]], { weight: 20, color: '#0f0', casing: '#000' })[0];
     check('on a door that runs down the map the leaf runs down it', turned.shape.height > turned.shape.width);
+}
+
+console.log('\nan opening drawn on a wall shared by two levels');
+{
+    scene = makeScene();
+    await scene.createEmbeddedDocuments('Wall', [{ c: [0, 0, 1000, 0], flags: {} }]);
+    scene.creates.length = 0;
+    scene.levels = new Set([{ id: 'ground' }, { id: 'first' }]);
+    canvas.level = { id: 'first' };
+    const tool = make();
+    tool.state.wallKind = 'door';
+    await tool.createWallStroke([[300, 10], [400, -8]]);
+    const created = scene.creates.find(([type]) => type === 'Wall')[1];
+    const filler = created.find(w => !w.door && w.c.join() === '300,0,400,0');
+    check('the other level keeps a wall where the door goes', filler?.levels.join() === 'ground', JSON.stringify(created.map(w => [w.c, w.levels])));
+    await tool._undoKept();
+    check('and undo takes that wall away again', scene.walls.size === 1, `${scene.walls.size}`);
+    canvas.level = null;
 }
 
 console.log('\nan opening drawn on a wall');
